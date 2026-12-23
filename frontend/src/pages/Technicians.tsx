@@ -32,6 +32,7 @@ export function TechniciansPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.toString()]);
   const [showCreate, setShowCreate] = useState(false);
+  const [editing, setEditing] = useState<Technician | null>(null);
   const [pairingTarget, setPairingTarget] = useState<Technician | null>(null);
   const [pairingCode, setPairingCode] = useState('');
   const [deviceAdminPassword, setDeviceAdminPassword] = useState('');
@@ -140,6 +141,9 @@ export function TechniciansPage() {
                 <small>{device ? relativeTime(device.lastSeen) : ''}</small>
               </div>
               <div className="row-actions" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                <button className="link" onClick={() => setEditing(technician)} title="Edit technician name">
+                  Edit name
+                </button>
                 <button
                   className="outline"
                   onClick={() => {
@@ -168,6 +172,13 @@ export function TechniciansPage() {
       </Card>
 
       {showCreate && <CreateTechnicianModal onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); void load(); }} />}
+      {editing && (
+        <EditTechnicianNameModal
+          technician={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); void load(); }}
+        />
+      )}
       {removing && (
         <RemoveDialog
           title="Remove technician"
@@ -219,6 +230,38 @@ export function TechniciansPage() {
         </Modal>
       )}
     </AppShell>
+  );
+}
+
+function EditTechnicianNameModal({ technician, onClose, onSaved }: { technician: Technician; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(technician.name);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/api/technicians/${technician.id}`, { method: 'PATCH', body: { name } });
+      onSaved();
+    } catch (thrown) {
+      setError((thrown as { message?: string })?.message ?? 'Could not update technician name');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Edit technician name" onClose={onClose}>
+      <form onSubmit={submit} className="stack">
+        <Field label="Technician name">
+          <input value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} autoFocus />
+        </Field>
+        <ErrorNote message={error} />
+        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save name'}</button>
+      </form>
+    </Modal>
   );
 }
 
