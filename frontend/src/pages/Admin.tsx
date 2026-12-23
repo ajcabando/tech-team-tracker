@@ -60,7 +60,9 @@ const ROLES = ['ADMIN', 'MANAGER', 'DISPATCHER'] as const;
 
 export function AdminPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Organizations');
+  const isSuperadmin = user?.role === 'SUPERADMIN';
+  const tabs = isSuperadmin ? TABS : ['Users'] as const;
+  const [tab, setTab] = useState<(typeof TABS)[number]>(isSuperadmin ? 'Organizations' : 'Users');
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
@@ -77,9 +79,9 @@ export function AdminPage() {
     setLoading(true);
     try {
       const [orgs, userList, logs] = await Promise.all([
-        api<Organization[]>('/api/organizations').catch(() => [] as Organization[]),
-        api<User[]>('/api/users').catch(() => [] as User[]),
-        api<AuditEntry[]>(`/api/audit-logs?limit=100${action ? `&action=${encodeURIComponent(action)}` : ''}`).catch(() => [] as AuditEntry[]),
+        isSuperadmin ? api<Organization[]>('/api/organizations') : Promise.resolve([] as Organization[]),
+        api<User[]>('/api/users'),
+        isSuperadmin ? api<AuditEntry[]>(`/api/audit-logs?limit=100${action ? `&action=${encodeURIComponent(action)}` : ''}`) : Promise.resolve([] as AuditEntry[]),
       ]);
       setOrganizations(orgs);
       setUsers(userList);
@@ -105,28 +107,28 @@ export function AdminPage() {
     await load();
   }
 
-  if (user?.role !== 'SUPERADMIN') {
+  if (user?.role !== 'SUPERADMIN' && user?.role !== 'ADMIN') {
     return (
-      <AppShell title="System administration">
-        <EmptyState title="Superadmin access required" />
+      <AppShell title="Account management">
+        <EmptyState title="Admin access required" />
       </AppShell>
     );
   }
 
   return (
     <AppShell
-      title="System administration"
-      subtitle="SUPERADMIN"
+      title={isSuperadmin ? 'System administration' : 'Organization accounts'}
+      subtitle={isSuperadmin ? 'SUPERADMIN' : 'ADMIN'}
       actions={
         <div className="row-actions">
           {tab === 'Organizations' && <button className="primary" onClick={() => setShowOrg(true)}>New organization</button>}
-          {tab === 'Users' && <button className="primary" onClick={() => setShowUser(true)}>New user</button>}
+          {tab === 'Users' && <button className="primary" onClick={() => setShowUser(true)}>New account</button>}
           <button className="outline" onClick={() => void load(auditFilter)}>Refresh</button>
         </div>
       }
     >
       <div className="tabs">
-        {TABS.map((entry) => (
+        {tabs.map((entry) => (
           <button key={entry} className={tab === entry ? 'tab active' : 'tab'} onClick={() => setTab(entry)}>
             {entry}
           </button>
@@ -189,7 +191,7 @@ export function AdminPage() {
 
       {!loading && tab === 'Users' && (
         <Card title={`${users.length} users`}>
-          {users.length === 0 && <EmptyState title="No users" />}
+          {users.length === 0 && <EmptyState title="No users" detail="Create an account for your organization." />}
           <div className="table-wrap cards-mobile">
             {users.length > 0 && (
               <table className="data-table">
@@ -212,9 +214,9 @@ export function AdminPage() {
                       <td data-label="Status"><Badge tone={entry.status === 'ACTIVE' ? 'good' : 'bad'}>{entry.status}</Badge></td>
                       <td data-label="Last login">{entry.lastLogin ? shortDateTime(entry.lastLogin) : 'Never'}</td>
                       <td className="row-actions actions no-label">
-                        <button className="link" onClick={() => setResettingUser(entry)} title="Set a new password for this user">
+                        {isSuperadmin && <button className="link" onClick={() => setResettingUser(entry)} title="Set a new password for this user">
                           Password
-                        </button>
+                        </button>}
                         <button className="link" onClick={() => void setUserStatus(entry, entry.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE')}>
                           {entry.status === 'ACTIVE' ? 'Disable' : 'Enable'}
                         </button>
@@ -306,6 +308,8 @@ export function AdminPage() {
         <Modal title="New user" onClose={() => setShowUser(false)}>
           <CreateUserForm
             organizations={organizations}
+            isSuperadmin={isSuperadmin}
+            organizationId={user?.organizationId ?? ''}
             onDone={() => {
               setShowUser(false);
               void load();
@@ -439,8 +443,8 @@ function ResetPasswordForm({ user, onDone }: { user: User; onDone: () => void })
   );
 }
 
-function CreateUserForm({ organizations, onDone }: { organizations: Organization[]; onDone: () => void }) {
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'DISPATCHER' as string, organizationId: organizations[0]?.id ?? '' });
+function CreateUserForm({ organizations, isSuperadmin, organizationId, onDone }: { organizations: Organization[]; isSuperadmin: boolean; organizationId: string; onDone: () => void }) {
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'DISPATCHER' as string, organizationId: organizations[0]?.id ?? organizationId });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -471,21 +475,21 @@ function CreateUserForm({ organizations, onDone }: { organizations: Organization
       </Field>
       <Field label="Role">
         <select value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}>
-          <option value="SUPERADMIN">SUPERADMIN</option>
-          <option value="ADMIN">ADMIN</option>
+          {isSuperadmin && <option value="SUPERADMIN">SUPERADMIN</option>}
+          {isSuperadmin && <option value="ADMIN">ADMIN</option>}
           {ROLES.filter((role) => role !== 'ADMIN').map((role) => (
             <option key={role} value={role}>{role}</option>
           ))}
         </select>
       </Field>
-      <Field label="Organization">
+      {isSuperadmin && <Field label="Organization">
         <select value={form.organizationId} onChange={(event) => setForm({ ...form, organizationId: event.target.value })}>
           <option value="">— none —</option>
           {organizations.map((organization) => (
             <option key={organization.id} value={organization.id}>{organization.name}</option>
           ))}
         </select>
-      </Field>
+      </Field>}
       <ErrorNote message={error} />
       <button className="primary" disabled={busy}>{busy ? 'Creating…' : 'Create user'}</button>
     </form>

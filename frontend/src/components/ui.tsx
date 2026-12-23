@@ -308,7 +308,7 @@ const NAV: Array<{ to: string; label: string; icon: keyof typeof NAV_ICONS; role
   { to: '/reports', label: 'Reports', icon: 'reports' },
   { to: '/alerts', label: 'Alerts', icon: 'alerts' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
-  { to: '/superadmin', label: 'System admin', icon: 'admin', roles: ['SUPERADMIN'] },
+  { to: '/superadmin', label: 'System admin', icon: 'admin', roles: ['SUPERADMIN', 'ADMIN'] },
   { to: '/about', label: 'About', icon: 'about' },
 ];
 
@@ -502,7 +502,7 @@ export function AppShell({ children, title, subtitle, actions }: { children: Rea
               <span className="nav-icon" aria-hidden="true">
                 {NAV_ICONS[item.icon]}
               </span>
-              <span className="nav-label">{item.label}</span>
+              <span className="nav-label">{item.to === '/superadmin' && user?.role === 'ADMIN' ? 'Organization accounts' : item.label}</span>
             </Link>
           ))}
         </nav>

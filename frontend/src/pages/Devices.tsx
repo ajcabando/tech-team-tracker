@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { VEHICLE_ART, type VehicleIconType } from '../components/LiveMap';
-import { AppShell, Badge, Card, EmptyState, ErrorNote, Modal, RemoveDialog, Spinner } from '../components/ui';
+import { AppShell, Badge, Card, EmptyState, ErrorNote, Field, Modal, RemoveDialog, Spinner } from '../components/ui';
 import { batteryTone, relativeTime } from '../lib/format';
 import { useAuth } from '../state/auth';
 import { Link } from '../lib/router';
@@ -36,6 +36,7 @@ const ICON_OPTIONS: { type: IconType; label: string }[] = [
 const INACTIVE_FILL = '#94a3b8';
 
 function IconPickerDialog({ device, onClose, onSaved }: { device: Device; onClose: () => void; onSaved: () => void }) {
+  const [deviceName, setDeviceName] = useState(device.deviceName);
   const [iconType, setIconType] = useState<IconType>((device.iconType as IconType) || 'pin');
   const [iconColor, setIconColor] = useState(device.iconColor || '#38bdf8');
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,7 @@ function IconPickerDialog({ device, onClose, onSaved }: { device: Device; onClos
     try {
       await api(`/api/devices/${device.id}`, {
         method: 'PATCH',
-        body: { iconType, iconColor },
+        body: { ...(deviceName !== device.deviceName ? { deviceName } : {}), iconType, iconColor },
       });
       onSaved();
     } catch (thrown) {
@@ -58,8 +59,11 @@ function IconPickerDialog({ device, onClose, onSaved }: { device: Device; onClos
   }
 
   return (
-    <Modal title={`Icon for ${device.deviceName}`} onClose={onClose}>
+    <Modal title={`Device settings · ${device.deviceName}`} onClose={onClose}>
       <div className="icon-picker">
+        <Field label="Device name">
+          <input value={deviceName} onChange={(event) => setDeviceName(event.target.value)} required maxLength={80} />
+        </Field>
         <p className="icon-picker-label">Vehicle type</p>
         <div className="icon-picker-options">
           {ICON_OPTIONS.map((option) => (
@@ -96,7 +100,7 @@ function IconPickerDialog({ device, onClose, onSaved }: { device: Device; onClos
         <div className="icon-picker-actions">
           <button className="outline" onClick={onClose} type="button">Cancel</button>
           <button className="primary" onClick={() => void save()} disabled={busy} type="button">
-            {busy ? 'Saving…' : 'Save icon'}
+            {busy ? 'Saving…' : 'Save changes'}
           </button>
         </div>
       </div>
@@ -215,9 +219,9 @@ export function DevicesPage() {
                         </small>
                       </td>
                       <td className="row-actions actions no-label">
-                        <button className="link" onClick={() => setIconFor(device)} title="Change map icon">
-                          Icon
-                        </button>
+                        {canRemove && <button className="link" onClick={() => setIconFor(device)} title="Change device name or map icon">
+                          Edit
+                        </button>}
                         <button className="link" onClick={() => void regenerate(device)} title="Generate a new pairing code">
                           Code
                         </button>
