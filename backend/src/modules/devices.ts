@@ -88,16 +88,17 @@ devicesRouter.get('/api/devices/:id', auth, asyncHandler(async (req: AuthedReque
 
 devicesRouter.patch('/api/devices/:id', auth, roles(UserRole.SUPERADMIN, UserRole.ADMIN), asyncHandler(async (req: AuthedRequest, res) => {
   const parsed = z.object({
+    deviceName: z.string().trim().min(1).max(80).optional(),
     iconType: z.enum(['pin', 'car', 'motorcycle']).optional(),
     iconColor: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().optional(),
   }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: 'Invalid icon settings', issues: parsed.error.issues });
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid device settings', issues: parsed.error.issues });
 
   const device = await db.device.findFirst({ where: { id: String(req.params.id), ...orgScope(req.user) } });
   if (!device) return res.status(404).json({ error: 'Device not found' });
 
   const updated = await db.device.update({ where: { id: device.id }, data: parsed.data });
-  await audit({ req, action: 'device.icon.update', resource: 'Device', resourceId: device.id, organizationId: device.organizationId });
+  await audit({ req, action: parsed.data.deviceName !== undefined ? 'device.name.update' : 'device.icon.update', resource: 'Device', resourceId: device.id, organizationId: device.organizationId });
   res.json({ id: updated.id, deviceName: updated.deviceName, iconType: updated.iconType, iconColor: updated.iconColor });
 }));
 
